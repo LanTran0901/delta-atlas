@@ -12,6 +12,7 @@ from google import genai
 from google.genai import types
 
 from .articles import Article
+from .chunking import fingerprint
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 OWNER = "alphasphere-v1"
@@ -36,32 +37,6 @@ def connect() -> genai.Client:
     )
 
 
-def chunks(article: Article) -> list[str]:
-    """Pack paragraphs into separately tracked documents. Repeat provenance in each."""
-    budget = 440 - len(article.header.split())
-    if budget < 50:
-        raise ValueError("Article title or URL is too large")
-    parts, current = [], []
-    count = 0
-    for block in re.split(r"\n{2,}", article.body):
-        words = list(re.finditer(r"\S+", block))
-        if not words:
-            continue
-        if current and count + len(words) > budget:
-            parts.append("\n\n".join(current))
-            current, count = [], 0
-        while len(words) > budget:
-            end = words[budget].start()
-            parts.append(block[:end].rstrip())
-            block = block[end:]
-            words = list(re.finditer(r"\S+", block))
-        current.append(block)
-        count += len(words)
-    if current:
-        parts.append("\n\n".join(current))
-    return [article.header + text + "\n" for text in parts]
-
-
 @dataclass(frozen=True)
 class Remote:
     name: str
@@ -69,6 +44,11 @@ class Remote:
     digest: str
     part: int
     state: str
+    chunk_hash: str | None = None
+
+
+class StoreNotFound(RuntimeError):
+    """No store matches the configured display name."""
 
 
 def open_store(client: genai.Client, *, create: bool = False) -> str:
@@ -86,16 +66,16 @@ def open_store(client: genai.Client, *, create: bool = False) -> str:
     if matches:
         return matches[0]
     if not create:
-        raise RuntimeError("Run the sync first to create a File Search store.")
+        raise StoreNotFound("Run the sync first to create a File Search store.")
     return stores.create(
         config={"display_name": STORE, "embedding_model": "models/gemini-embedding-2"}
     ).name
 
 
 class GeminiStore:
-    def __init__(self, client: genai.Client):
+    def __init__(self, client: genai.Client, *, create: bool = True):
         self.client = client
-        self.name = open_store(client, create=True)
+        self.name = open_store(client, create=create)
         self.documents = client.file_search_stores.documents
 
     def inventory(self) -> list[Remote]:
@@ -110,6 +90,7 @@ class GeminiStore:
                         fields["digest"],
                         int(fields["part"]),
                         doc.state,
+                        fields.get("chunk_hash"),
                     )
                 )
         return result
@@ -119,6 +100,7 @@ class GeminiStore:
             "owner": OWNER,
             "article_id": str(article.id),
             "digest": article.digest,
+            "chunk_hash": fingerprint(markdown),
             "part": str(part),
             "url": article.url,
             "title": article.title,

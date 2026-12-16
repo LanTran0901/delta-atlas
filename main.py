@@ -15,24 +15,25 @@ from time import monotonic
 import httpx
 from google.genai.errors import APIError
 
-from optibot.articles import Article, catalog, confirmed_missing, select
+from optibot.articles import catalog, confirmed_missing, select
+from optibot.chunking import chunks
 from optibot.library import publish
-from optibot.store import GeminiStore, chunks, connect
-from optibot.sync import Changes, group_by_article, sync_article
+from optibot.store import GeminiStore, StoreNotFound, connect
+from optibot.sync import Changes, Plan, group_by_article, plan_sync, verify
 
 
-def sync_all(articles, store, grouped, totals, workers):
-    def process(article: Article):
+def sync_all(plans: list[Plan], store: GeminiStore, totals: Changes, workers: int):
+    def process(plan: Plan):
         changes = Changes()
         try:
-            status = sync_article(store, article, grouped.get(article.id, []), changes)
+            status = plan.apply(store, changes)
             return status, changes, None
         except Exception as exc:
             return "failed", changes, exc
 
     failure = None
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        jobs = {pool.submit(process, item): item.id for item in articles}
+        jobs = {pool.submit(process, item): item.article.id for item in plans}
         for future in as_completed(jobs):
             if future.cancelled():
                 continue
@@ -66,10 +67,17 @@ def run(args, summary: dict, totals: Changes):
         summary["excluded"] = dict(excluded)
         summary["discovered"] = len(rows)
         store = None
-        grouped = {}
+        inventory = []
         if not args.scrape_only:
-            store = GeminiStore(stack.enter_context(connect()))
-            grouped = group_by_article(store.inventory())
+            try:
+                store = GeminiStore(stack.enter_context(connect()), create=not args.dry_run)
+            except StoreNotFound:
+                if not args.dry_run:
+                    raise
+                summary["would_create_store"] = True
+            if store:
+                inventory = store.inventory()
+        grouped = group_by_article(inventory)
         articles = select(rows, args.limit, set(grouped))
         missing = set(grouped) - rows.keys()
         summary.update(
@@ -82,17 +90,32 @@ def run(args, summary: dict, totals: Changes):
         sizes = sorted(len(a.markdown.split()) for a in articles)
         summary["article_words_p90"] = sizes[(9 * len(sizes) - 1) // 10]
         summary["article_words_max"] = sizes[-1]
-        manifest = []
-        for article in articles:
-            status = article.save(args.output)
-            count = len(chunks(article))
-            manifest.append({"id": article.id, "sha256": article.digest, "chunks": count})
-            if args.scrape_only:
-                setattr(totals, status, getattr(totals, status) + 1)
-                totals.chunks_total += count
-        publish(args.output, manifest)
-        if store:
-            sync_all(articles, store, grouped, totals, args.workers)
+        counts = {}
+        if not args.scrape_only:
+            plans = plan_sync(articles, inventory)
+            counts = {p.article.id: p.total for p in plans}
+            summary["planned_uploads"] = sum(len(p.uploads) for p in plans)
+            summary["planned_replacements_or_duplicates"] = sum(len(p.retire) for p in plans)
+            if args.dry_run:
+                summary["changes"] = [
+                    {
+                        "id": p.article.id,
+                        "status": p.status,
+                        "upload_parts": list(p.uploads),
+                        "retire": len(p.retire),
+                    }
+                    for p in plans
+                    if p.status != "skipped"
+                ]
+                summary["unchanged"] = sum(p.status == "skipped" for p in plans)
+                totals.chunks_total = sum(counts.values())
+                return
+            sync_all(plans, store, totals, args.workers)
+            # A no-op run already compared every active document to the planned content.
+            if totals.chunks_embedded or totals.chunks_removed:
+                summary["verified_chunks"] = verify(articles, store.inventory())
+            else:
+                summary["verified_chunks"] = totals.chunks_total
             if args.prune_missing:
                 for article_id in confirmed_missing(http, missing):
                     for doc in grouped[article_id]:
@@ -100,11 +123,26 @@ def run(args, summary: dict, totals: Changes):
                         totals.chunks_removed += 1
                     summary["removed"] += 1
                     print(f"{article_id} removed", flush=True)
+        # Leave the current local snapshot untouched on upload or verification failure.
+        manifest = []
+        for article in articles:
+            status = article.save(args.output)
+            count = counts.get(article.id) or len(chunks(article))
+            manifest.append({"id": article.id, "sha256": article.digest, "chunks": count})
+            if args.scrape_only:
+                setattr(totals, status, getattr(totals, status) + 1)
+                totals.chunks_total += count
+        publish(args.output, manifest)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Read Zendesk and Gemini and write only a change preview",
+    )
     mode.add_argument("--scrape-only", action="store_true", help="Only export Markdown locally")
     mode.add_argument(
         "--prune-missing",
@@ -112,7 +150,7 @@ def main() -> int:
         help="After sync, remove managed Gemini documents confirmed gone by Zendesk",
     )
     parser.add_argument("--output", type=Path, default=Path("data/articles"))
-    parser.add_argument("--report", type=Path, default=Path("artifacts/last-run.json"))
+    parser.add_argument("--report", type=Path)
     parser.add_argument(
         "--limit",
         type=int,
@@ -121,10 +159,12 @@ def main() -> int:
     )
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
+    if args.report is None:
+        args.report = Path("artifacts/plan.json" if args.dry_run else "artifacts/last-run.json")
     start = monotonic()
     summary = {
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "mode": "scrape" if args.scrape_only else "sync",
+        "mode": "preview" if args.dry_run else "scrape" if args.scrape_only else "sync",
         "status": "ok",
     }
     totals = Changes()

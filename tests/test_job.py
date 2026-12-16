@@ -7,6 +7,7 @@ import pytest
 
 import main
 from optibot.articles import YOUTUBE
+from optibot.chunking import fingerprint
 from optibot.store import Remote, api_key
 
 
@@ -38,21 +39,63 @@ def test_local_mode_reports_changes_without_gemini(job):
 
 
 def test_sync_writes_status_and_totals(job, monkeypatch):
-    fake = Mock()
-    fake.inventory.return_value = []
-    monkeypatch.setattr(main, "GeminiStore", lambda _: fake)
+    fake = working_store(monkeypatch)
     assert main.main() == 0
     report = json.loads(job.read_text())
     assert report["status"] == "ok" and report["files_embedded"] == 30
     assert fake.upload.call_count == 30
+    assert report["verified_chunks"] == 30
+
+
+def working_store(monkeypatch):
+    fake = Mock()
+    documents = []
+    fake.inventory.side_effect = lambda: list(documents)
+    fake.upload.side_effect = lambda a, i, md: documents.append(
+        Remote(f"{a.id}-{i}", a.id, a.digest, i, "STATE_ACTIVE", fingerprint(md))
+    )
+    monkeypatch.setattr(main, "GeminiStore", lambda *a, **kw: fake)
+    return fake
+
+
+def test_preview_reads_without_updating_store_snapshot_or_last_run(job, monkeypatch):
+    store = working_store(monkeypatch)
+    constructor = Mock(return_value=store)
+    monkeypatch.setattr(main, "GeminiStore", constructor)
+    sys.argv.append("--dry-run")
+    assert main.main() == 0
+    assert constructor.call_args.kwargs["create"] is False
+    assert not job.exists() and not (job.parent.parent / "data").exists()
+    preview = json.loads(job.with_name("plan.json").read_text())
+    assert preview["planned_uploads"] == 30 and preview["chunks_embedded"] == 0
+    store.upload.assert_not_called()
+    store.remove.assert_not_called()
+
+
+def test_preview_without_existing_store_never_creates_it(job, monkeypatch):
+    constructor = Mock(side_effect=main.StoreNotFound("missing"))
+    monkeypatch.setattr(main, "GeminiStore", constructor)
+    sys.argv.append("--dry-run")
+    assert main.main() == 0
+    assert constructor.call_args.kwargs["create"] is False
+    preview = json.loads(job.with_name("plan.json").read_text())
+    assert preview["would_create_store"] and preview["planned_uploads"] == 30
+
+
+def test_incomplete_inventory_fails_before_publishing_local_snapshot(job, monkeypatch):
+    store = working_store(monkeypatch)
+    store.inventory.side_effect = lambda: []
+    assert main.main() == 1
+    assert "differs" in json.loads(job.read_text())["error"]
+    assert not (job.parent.parent / "data").exists()
 
 
 def test_missing_sources_are_reported_and_only_pruned_when_enabled(job, monkeypatch):
-    store = Mock()
-    store.inventory.return_value = [
-        Remote(f"doc-{i}", i, "old", 1, "STATE_ACTIVE") for i in (101, 102)
-    ]
-    monkeypatch.setattr(main, "GeminiStore", lambda _: store)
+    store = working_store(monkeypatch)
+    inventory = store.inventory.side_effect
+    store.inventory.side_effect = lambda: (
+        inventory() + [Remote(f"doc-{i}", i, "old", 1, "STATE_ACTIVE") for i in (101, 102)]
+    )
     check = Mock(return_value=[101])
     monkeypatch.setattr(main, "confirmed_missing", check)
     assert main.main() == 0

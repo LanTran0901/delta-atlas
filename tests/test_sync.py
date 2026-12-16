@@ -6,8 +6,9 @@ from google.genai import types
 
 from main import sync_all
 from optibot.articles import Article
-from optibot.store import OWNER, GeminiStore, Remote, chunks, open_store
-from optibot.sync import Changes, group_by_article, sync_article
+from optibot.chunking import chunks, fingerprint
+from optibot.store import OWNER, GeminiStore, Remote, open_store
+from optibot.sync import Changes, plan_article, plan_sync, verify
 
 ARTICLE = Article(7, "Demo", "https://support.optisigns.com/hc/en-us/articles/7", "word " * 620)
 ACTIVE = "STATE_ACTIVE"
@@ -32,12 +33,12 @@ def test_chunks_bound_size_preserve_order_repeat_source():
 def test_new_then_unchanged_on_fresh_machine():
     store = Mock()
     totals = Changes()
-    sync_all([ARTICLE], store, {}, totals, 2)
+    sync_all(plan_sync([ARTICLE], []), store, totals, 2)
     assert totals == Changes(added=1, files_embedded=1, chunks_embedded=2, chunks_total=2)
     existing = [Remote(f"doc-{i}", 7, ARTICLE.digest, i, ACTIVE) for i in (1, 2)]
     fresh = Mock()
     second = Changes()
-    sync_all([ARTICLE], fresh, group_by_article(existing), second, 2)
+    sync_all(plan_sync([ARTICLE], existing), fresh, second, 2)
     assert second == Changes(skipped=1, chunks_total=2)
     assert not fresh.mock_calls
 
@@ -45,7 +46,7 @@ def test_new_then_unchanged_on_fresh_machine():
 def test_replace_after_complete_upload_only():
     store, totals = Mock(), Changes()
     old = Remote("old", 7, "previous", 1, ACTIVE)
-    assert sync_article(store, ARTICLE, [old], totals) == "updated"
+    assert plan_article(ARTICLE, [old]).apply(store, totals) == "updated"
     assert totals.updated == 1 and totals.chunks_removed == 1
     assert store.mock_calls == [
         call.upload(ARTICLE, 1, chunks(ARTICLE)[0]),
@@ -60,12 +61,12 @@ def test_partial_failure_keeps_old_version_and_resumes():
     store.upload.side_effect = [None, TimeoutError("timeout")]
     totals = Changes()
     with pytest.raises(TimeoutError):
-        sync_all([ARTICLE], store, {7: [old]}, totals, 1)
+        sync_all(plan_sync([ARTICLE], [old]), store, totals, 1)
     store.remove.assert_not_called()
     assert totals.chunks_embedded == 1 and totals.updated == 0
     new = Mock()
     partial = Remote("new-1", 7, ARTICLE.digest, 1, ACTIVE)
-    assert sync_article(new, ARTICLE, [old, partial], Changes()) == "updated"
+    assert plan_article(ARTICLE, [old, partial]).apply(new, Changes()) == "updated"
     new.upload.assert_called_once_with(ARTICLE, 2, chunks(ARTICLE)[1])
     new.remove.assert_called_once_with("old")
 
@@ -73,10 +74,40 @@ def test_partial_failure_keeps_old_version_and_resumes():
 def test_pending_is_never_treated_as_success():
     store = Mock()
     with pytest.raises(RuntimeError, match="Unfinished"):
-        sync_article(
-            store, ARTICLE, [Remote("doc", 7, ARTICLE.digest, 1, "STATE_PENDING")], Changes()
+        plan_article(ARTICLE, [Remote("doc", 7, ARTICLE.digest, 1, "STATE_PENDING")]).apply(
+            store, Changes()
         )
     assert not store.mock_calls
+
+
+def test_only_changed_part_is_replaced_even_when_article_hash_changes():
+    existing = [
+        Remote(str(n), 7, ARTICLE.digest, n, ACTIVE, fingerprint(part))
+        for n, part in enumerate(chunks(ARTICLE), 1)
+    ]
+    changed = replace(ARTICLE, body=ARTICLE.body + "addition")
+    plan = plan_article(changed, existing)
+    assert list(plan.uploads) == [2] and plan.retire == ["2"]
+    with pytest.raises(RuntimeError, match="differs"):
+        verify([changed], existing)
+    new = Remote("new", 7, changed.digest, 2, ACTIVE, fingerprint(plan.uploads[2]))
+    assert verify([changed], [existing[0], new]) == 2
+    with pytest.raises(RuntimeError, match="differs"):
+        verify([changed], [existing[0], new, new])
+
+
+def test_legacy_plan_detects_layout_change_and_keeps_unchanged_parts():
+    article = replace(
+        ARTICLE, body="keep " * 420 + "\n\n" + "a " * 405 + "\n\n## Title\n\n" + "b " * 60
+    )
+    old = [
+        Remote(str(n), 7, article.digest, n, ACTIVE)
+        for n, _ in enumerate(chunks(article, legacy=True), 1)
+    ]
+    plan = plan_article(article, old)
+    assert list(plan.uploads) == [2, 3]
+    assert plan.retire == ["2", "3"] and plan.status == "updated"
+    assert "## Title" in plan.uploads[3]
 
 
 def test_store_ignores_unmanaged_documents(monkeypatch):
