@@ -1,0 +1,48 @@
+name: Daily knowledge sync
+on:
+  schedule:
+    - cron: '17 19 * * *' # 02:17 in Vietnam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-knowledge-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the one-shot job
+        run: docker build -t alphasphere:job .
+      - name: Sync changed documents
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+          ARTICLE_LIMIT: ${{ vars.ARTICLE_LIMIT || '40' }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "::error::Missing GEMINI_API_KEY secret"; exit 1; }
+          mkdir -p artifacts data
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e GEMINI_API_KEY -e STORE_DISPLAY_NAME -e ARTICLE_LIMIT \
+            -v "$PWD/artifacts:/app/artifacts" -v "$PWD/data:/app/data" alphasphere:job
+      - name: Attach run summary
+        if: always()
+        run: |
+          if test -f artifacts/last-run.json; then
+            echo '### Sync report' >> "$GITHUB_STEP_SUMMARY"
+            jq -r 'to_entries[] | "- **\(.key)**  \(.value)"' artifacts/last-run.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sync-${{ github.run_id }}
+          path: artifacts/last-run.json
+          retention-days: 30
+          if-no-files-found: warn

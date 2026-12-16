@@ -1,0 +1,10 @@
+*
+!optibot/
+!optibot/*.py
+!optibot/prompt.txt
+!main.py
+!ask.py
+!uv.lock
+!pyproject.toml
+optibot/__pycache__/
+**/*.pyc
