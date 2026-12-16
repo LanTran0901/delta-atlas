@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150" fill="none">
+  <defs>
+    <linearGradient id="shell" x2=".3" y2="1">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#f4fffd"/><stop offset="1" stop-color="#bededc"/>
+    </linearGradient>
+    <linearGradient id="teal" x2=".6" y2="1">
+      <stop stop-color="#5cf0cb"/><stop offset=".53" stop-color="#12c3a6"/><stop offset="1" stop-color="#018378"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".1" y2="1">
+      <stop stop-color="#294356"/><stop offset="1" stop-color="#102332"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#2f8b78" stop-opacity=".25"/><stop offset="1" stop-color="#2f8b78" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="88" cy="139" rx="51" ry="8" fill="url(#halo)"/>
+  <g fill="#20bda6">
+    <path d="M153 15Q154 27 165 28Q154 29 153 41Q152 29 141 28Q152 27 153 15"/>
+    <path d="M17 55Q18 64 26 65Q18 66 17 75Q16 66 8 65Q16 64 17 55" opacity=".65"/>
+    <path d="M156 96Q157 104 164 105Q157 106 156 114Q155 106 148 105Q155 104 156 96" opacity=".55"/>
+  </g>
+  <g transform="rotate(-6 90 70)">
+    <path d="M90 40V21" stroke="#117d77" stroke-width="5"/>
+    <circle cx="90" cy="18" r="8" fill="url(#teal)"/><ellipse cx="88" cy="15" rx="3" ry="2" fill="#ffffff" opacity=".7"/>
+    <rect x="27" y="58" width="126" height="39" rx="15" fill="url(#teal)"/>
+    <rect x="36" y="33" width="108" height="86" rx="38" fill="#8fbebc"/>
+    <rect x="36" y="30" width="108" height="85" rx="38" fill="url(#shell)" stroke="#b6e0da"/>
+    <path d="M46 55Q54 35 87 35" stroke="white" stroke-width="4" stroke-linecap="round"/>
+    <rect x="46" y="47" width="88" height="57" rx="26" fill="#92bdbd"/>
+    <rect x="46" y="50" width="88" height="55" rx="26" fill="url(#face)"/>
+    <path d="M54 73C60 48 75 53 115 55C90 57 70 68 55 87Z" fill="white" opacity=".065"/>
+    <g stroke="#64f9d2" stroke-linecap="round">
+      <path d="M70 71V80M110 71V80" stroke-width="8"/>
+      <path d="M83 84Q90 91 97 84" stroke-width="3.5"/>
+    </g>
+    <path d="M143 85Q150 112 115 111" stroke="#007f72" stroke-width="4" stroke-linecap="round"/>
+    <rect x="104" y="106" width="16" height="10" rx="5" fill="url(#teal)"/>
+  </g>
+</svg>
