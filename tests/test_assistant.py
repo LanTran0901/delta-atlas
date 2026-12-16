@@ -61,6 +61,23 @@ def test_never_treat_unverified_output_as_grounded():
         assert verified_reply(response).render() == NO_ANSWER
 
 
+def test_excerpt_is_selected_from_supported_document_text_only():
+    first, second, unrelated = context(1), context(1), context(2)
+    first["retrieved_context"]["text"] = "Welcome to the portal."
+    second["retrieved_context"]["text"] = (
+        "Article URL: https://example.com/a\nOpen **Files/Assets** and select **Apps**. Choose YouTube."
+    )
+    unrelated["retrieved_context"]["text"] = "Never include this unreferenced context."
+    response = result("Select Apps.", [first, second, unrelated], [0, 1])
+    response.candidates[0].grounding_metadata.grounding_supports[0].segment = types.Segment(
+        text="Open Files/Assets and select Apps."
+    )
+    answer = verified_reply(response)
+    assert len(answer.sources) == 1
+    assert answer.sources[0].excerpt == "Open Files/Assets and select Apps. Choose YouTube."
+    assert answer.render().count("Article URL:") == 1
+
+
 def test_limit_bullets_and_pass_exact_prompt_through_sdk():
     client = Mock()
     client.models.generate_content.return_value = result(

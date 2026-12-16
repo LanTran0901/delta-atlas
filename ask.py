@@ -14,6 +14,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="?", default="How do I add a YouTube video?")
     parser.add_argument(
+        "--verbose", action="store_true", help="Inspect excerpts from Gemini's cited passages"
+    )
+    parser.add_argument(
         "--local", action="store_true", help="Search exported Markdown without Gemini"
     )
     args = parser.parse_args()
@@ -25,6 +28,10 @@ def main() -> int:
             with connect() as client:
                 reply = ask(client, open_store(client), args.question)
         print(reply.render())
+        if args.verbose:
+            for source in reply.sources:
+                if source.excerpt:
+                    print(f"\n{source.title}\n{source.excerpt}")
         return 0 if reply.sources else 2
     except APIError as exc:
         print(f"Gemini returned HTTP {exc.code} ({exc.status})", file=sys.stderr)

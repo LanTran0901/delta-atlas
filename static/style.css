@@ -526,6 +526,21 @@ h1 span {
 .source:hover {
   background: #ecf8f5;
 }
+.evidence summary {
+  width: fit-content;
+  padding: 8px 2px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #08695e;
+  font-weight: 600;
+}
+.evidence blockquote {
+  margin: 0 0 8px;
+  padding: 4px 14px;
+  font-size: 14px;
+  color: var(--muted);
+  border-left: 3px solid #8bd7ca;
+}
 .copy {
   color: var(--muted);
   font-size: 13px;

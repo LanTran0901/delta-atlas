@@ -189,6 +189,11 @@ function renderAnswer(parent, data) {
     detail.append(element("strong", "", source.title), "Article URL: " + source.url);
     link.append(icon("book"), detail, icon("external"));
     parent.append(link);
+    if (source.excerpt) {
+      const proof = element("details", "evidence");
+      proof.append(element("summary", "", "View source excerpt"), element("blockquote", "", source.excerpt));
+      parent.append(proof);
+    }
   }
   const copy = element("button", "copy");
   const caption = data.mode === "local" ? "Copy excerpt" : "Copy answer";
