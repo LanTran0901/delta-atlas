@@ -17,6 +17,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 OWNER = "alphasphere-v1"
 MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
 STORE = os.getenv("STORE_DISPLAY_NAME") or "alphasphere-en"
+RESOURCE = os.getenv("GEMINI_FILE_SEARCH_STORE_NAME", "").strip()
 
 
 def api_key() -> str:
@@ -72,6 +73,13 @@ class Remote:
 
 def open_store(client: genai.Client, *, create: bool = False) -> str:
     stores = client.file_search_stores
+    if RESOURCE:
+        if not re.fullmatch(r"fileSearchStores/[a-z0-9][a-z0-9-]{0,39}", RESOURCE):
+            raise ValueError("Expected GEMINI_FILE_SEARCH_STORE_NAME=fileSearchStores/<id>")
+        # An explicit resource pins the web and job processes to the same store.
+        # Never silently create a second store on a typo or permission error.
+        stores.get(name=RESOURCE)
+        return RESOURCE
     matches = [s.name for s in stores.list() if s.display_name == STORE]
     if len(matches) > 1:
         raise RuntimeError("Ambiguous Gemini store name. Choose a unique STORE_DISPLAY_NAME.")

@@ -25,12 +25,13 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+          GEMINI_FILE_SEARCH_STORE_NAME: ${{ vars.GEMINI_FILE_SEARCH_STORE_NAME }}
           ARTICLE_LIMIT: ${{ vars.ARTICLE_LIMIT || '40' }}
         run: |
           test -n "$GEMINI_API_KEY" || { echo "::error::Missing GEMINI_API_KEY secret"; exit 1; }
           mkdir -p artifacts data
           docker run --rm --user "$(id -u):$(id -g)" \
-            -e GEMINI_API_KEY -e STORE_DISPLAY_NAME -e ARTICLE_LIMIT \
+            -e GEMINI_API_KEY -e STORE_DISPLAY_NAME -e GEMINI_FILE_SEARCH_STORE_NAME -e ARTICLE_LIMIT \
             -v "$PWD/artifacts:/app/artifacts" -v "$PWD/data:/app/data" alphasphere:job
       - name: Attach run summary
         if: always()

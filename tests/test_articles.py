@@ -1,9 +1,19 @@
+from collections import Counter
 from dataclasses import replace
 
 import httpx
 import pytest
 
-from optibot.articles import ENDPOINT, HOST, YOUTUBE, Article, catalog, clean_html, select
+from optibot.articles import (
+    ENDPOINT,
+    HOST,
+    YOUTUBE,
+    Article,
+    catalog,
+    clean_html,
+    confirmed_missing,
+    select,
+)
 
 
 def row(key: int):
@@ -39,6 +49,46 @@ def test_markdown_preserves_structure_and_removes_boilerplate():
 
 def test_code_fence_survives_nested_backticks():
     assert clean_html("<pre>a\n```\nb</pre>") == "````\na\n```\nb\n````"
+
+
+def test_fragmented_url_label_keeps_original_link_target():
+    html = (
+        '<a href="/guide">https://</a><a href="/guide">docs.example</a><a href="../other">More</a>'
+    )
+    assert clean_html(html) == "[https://docs.example](/guide)[More](../other)"
+
+
+def test_only_public_valid_sources_are_kept():
+    page = {
+        "meta": {"has_more": False},
+        "articles": [
+            row(1),
+            row(2) | {"user_segment_id": 9},
+            row(3) | {"user_segment_ids": [9]},
+            row(4) | {"title": " "},
+            row(5) | {"body": None},
+            row(6) | {"html_url": row(60)["html_url"]},
+            row(7) | {"locale": "fr"},
+        ],
+    }
+    excluded = Counter()
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=page))
+    ) as http:
+        assert list(catalog(http, excluded)) == [1]
+    assert excluded == {"not_public": 2, "incomplete": 2, "invalid_source": 1, "locale": 1}
+
+
+def test_removals_require_independent_confirmation_and_stop_on_uncertainty():
+    replies = iter([200, 404, 410, 403])
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(next(replies), json={}))
+    ) as http:
+        assert confirmed_missing(http, {1, 2, 3}) == [2, 3]
+        with pytest.raises(httpx.HTTPStatusError):
+            confirmed_missing(http, {4})
+        with pytest.raises(RuntimeError, match="five"):
+            confirmed_missing(http, set(range(10)))
 
 
 def test_retry_cursor_and_dedup(monkeypatch):

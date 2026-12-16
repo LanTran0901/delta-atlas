@@ -13,6 +13,11 @@ ARTICLE = Article(7, "Demo", "https://support.optisigns.com/hc/en-us/articles/7"
 ACTIVE = "STATE_ACTIVE"
 
 
+@pytest.fixture(autouse=True)
+def isolate_store(monkeypatch):
+    monkeypatch.setattr("optibot.store.RESOURCE", "")
+
+
 def test_chunks_bound_size_preserve_order_repeat_source():
     parts = chunks(ARTICLE)
     assert len(parts) == 2
@@ -95,6 +100,22 @@ def test_store_ignores_unmanaged_documents(monkeypatch):
     fs.list.return_value *= 2
     with pytest.raises(RuntimeError, match="Ambiguous"):
         open_store(client)
+
+
+def test_explicit_store_is_verified_without_display_name_discovery(monkeypatch):
+    client = Mock()
+    resource = "fileSearchStores/selected-1"
+    monkeypatch.setattr("optibot.store.RESOURCE", resource)
+    assert open_store(client, create=True) == resource
+    client.file_search_stores.get.assert_called_once_with(name=resource)
+    client.file_search_stores.list.assert_not_called()
+    client.file_search_stores.get.side_effect = PermissionError()
+    with pytest.raises(PermissionError):
+        open_store(client, create=True)
+    monkeypatch.setattr("optibot.store.RESOURCE", "display name")
+    with pytest.raises(ValueError, match="fileSearchStores"):
+        open_store(client, create=True)
+    client.file_search_stores.create.assert_not_called()
 
 
 def test_sdk_upload_polls_and_checks_active_state(monkeypatch):

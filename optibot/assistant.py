@@ -7,7 +7,7 @@ from pathlib import Path
 from google import genai
 from google.genai import types
 
-from .articles import HOST
+from .articles import valid_url
 from .store import MODEL, OWNER
 
 PROMPT = Path(__file__).with_name("prompt.txt").read_text(encoding="utf-8").strip()
@@ -24,6 +24,7 @@ class Source:
 class Reply:
     text: str
     sources: list[Source]
+    mode: str = "gemini"
 
     def render(self) -> str:
         return "\n".join([self.text, *(f"Article URL: {s.url}" for s in self.sources)])
@@ -49,10 +50,8 @@ def citations(grounding: types.GroundingMetadata | None) -> list[Source]:
         if meta.get("owner") != OWNER:
             continue
         url = meta.get("url") or ""
-        match = re.fullmatch(
-            rf"https://{re.escape(HOST)}/hc/en-us/articles/(\d+)(?:-[^\s?#]*)?", url
-        )
-        if match and match[1] == meta.get("article_id"):
+        key = meta.get("article_id") or ""
+        if re.fullmatch(r"[0-9]{1,20}", key) and valid_url(int(key), url):
             sources[url] = Source(meta.get("title") or "OptiSigns guide", url)
         if len(sources) == 3:
             break
