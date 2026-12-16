@@ -57,6 +57,50 @@ function renderArticles() {
 }
 
 filter.oninput = renderArticles;
+function displayMode() {
+  const local = byId("local").checked;
+  byId("current").textContent = local ? "Local guides" : "Gemini";
+  byId("mode").classList.toggle("offline", local);
+  byId("hint").textContent = local
+    ? "Local search · Showing excerpts from saved help articles"
+    : "Powered by Gemini · Answers based on OptiSigns help articles";
+  field.placeholder = local ? "Search saved guides…" : "Ask OptiBot a question…";
+}
+
+async function refreshStatus() {
+  try {
+    const response = await fetch("/api/status");
+    if (!response.ok) throw new Error();
+    const status = await response.json();
+    byId("model").textContent = status.model || "Unavailable. Check the key and store.";
+    byId("gemini").disabled = !status.model;
+    byId("local").disabled = !status.articles && !!status.model;
+    if (!status.model) byId("local").checked = true;
+    if (byId("local").disabled) byId("gemini").checked = true;
+    const date = new Date(status.exported_at).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    byId("summary").textContent = status.exported_at
+      ? status.articles + " guides · " + status.chunks + " chunks\nExported " + date
+      : "No local guides. Run the sync first.";
+    displayMode();
+  } catch {
+    byId("summary").textContent = "Couldn’t load the library status.";
+  }
+}
+byId("settings").onchange = () => {
+  displayMode();
+  byId("settings").hidePopover();
+  field.focus();
+};
+byId("settings").ontoggle = (e) => {
+  if (e.newState === "open") refreshStatus();
+};
+refreshStatus();
+
 fetch("/api/articles")
   .then((r) => r.json())
   .then((items) => {
@@ -147,7 +191,8 @@ function renderAnswer(parent, data) {
     parent.append(link);
   }
   const copy = element("button", "copy");
-  copy.append(icon("copy"), "Copy answer");
+  const caption = data.mode === "local" ? "Copy excerpt" : "Copy answer";
+  copy.append(icon("copy"), caption);
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(
@@ -157,7 +202,7 @@ function renderAnswer(parent, data) {
     } catch {
       copy.textContent = "Select the answer to copy it";
     }
-    setTimeout(() => copy.replaceChildren(icon("copy"), "Copy answer"), 2000);
+    setTimeout(() => copy.replaceChildren(icon("copy"), caption), 2000);
   };
   parent.append(copy);
 }
@@ -166,6 +211,7 @@ async function submit(value) {
   const question = value.trim();
   if (!question || request) return;
   const controller = new AbortController();
+  const local = byId("local").checked;
   request = controller;
   field.value = "";
   updateInput();
@@ -185,7 +231,7 @@ async function submit(value) {
     const res = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, history }),
+      body: JSON.stringify({ question, local, history: local ? [] : history }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]),
     });
     const data = await res.json();
@@ -194,8 +240,16 @@ async function submit(value) {
         typeof data.detail === "string" ? data.detail : "Please try a shorter question.",
       );
     if (controller.signal.aborted) return;
+    if (data.mode === "local") {
+      author.replaceChildren(icon("book"), "Local guide search");
+      author.classList.add("excerpt");
+      if (!local)
+        reply.append(
+          element("p", "notice", "Gemini is unavailable. Showing local search results."),
+        );
+    }
     renderAnswer(reply, data);
-    if (data.sources.length)
+    if (data.mode === "gemini" && data.sources.length)
       history = [...history, { question, answer: data.text.slice(0, 5000) }].slice(-3);
   } catch (error) {
     if (controller.signal.aborted) return;

@@ -260,6 +260,89 @@ header a {
 header a svg {
   width: 18px;
 }
+#mode {
+  anchor-name: --mode;
+  gap: 7px;
+  padding: 0 11px;
+  min-height: 36px;
+  background: #ebf8f5;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 620;
+  color: #066859;
+}
+#mode svg {
+  width: 15px;
+}
+#mode.offline {
+  color: #41596d;
+  background: #edf2f7;
+}
+#mode:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#settings {
+  position: fixed;
+  inset: 70px auto auto max(12px, 50% - 155px);
+  margin: 0;
+  border-radius: 17px;
+  width: min(310px, 100% - 24px);
+  padding: 17px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 44px #102c3924;
+}
+@supports (position-anchor: --mode) {
+  #settings {
+    position-anchor: --mode;
+    top: calc(anchor(bottom) + 8px);
+    left: clamp(12px, anchor(left), 100% - 322px);
+  }
+}
+#settings h2 {
+  margin: 0 6px 7px;
+  font-size: 16px;
+}
+#settings label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 10px 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+#settings label:hover {
+  background: var(--pale);
+}
+#settings input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal);
+}
+#settings input:focus-visible {
+  outline: 2px solid var(--teal) !important;
+}
+#settings small {
+  text-align: left;
+  margin: 2px 0 0;
+}
+#summary {
+  white-space: pre-line;
+  padding: 11px 6px 0;
+  border-top: 1px solid var(--line);
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.reply .author.excerpt {
+  color: #41596d;
+  padding-left: 0;
+}
+.notice {
+  font-size: 14px;
+  color: var(--muted);
+}
 #scroller {
   overflow-y: auto;
   flex: 1;
@@ -577,6 +660,23 @@ small span {
   header a {
     font-size: 13px;
     gap: 5px;
+  }
+  header a span {
+    display: none;
+  }
+  header a {
+    justify-content: center;
+    width: 40px;
+  }
+  #mode {
+    min-height: 44px;
+    padding: 0 8px;
+    margin-left: 4px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  header strong {
+    font-size: 15px;
   }
   #scroller {
     padding: 0 17px;

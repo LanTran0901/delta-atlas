@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 import web
 from optibot.articles import Article
 from optibot.assistant import Reply, Source
+from optibot.library import publish
 
 
 @pytest.fixture
@@ -19,9 +20,9 @@ def client(monkeypatch, tmp_path):
 
 
 def test_home_library_and_no_secret_access(client, tmp_path):
-    Article(5, "Test", "https://support.optisigns.com/hc/en-us/articles/5", "Hello").save(
-        tmp_path / "data/articles"
-    )
+    guide = Article(5, "Test", "https://support.optisigns.com/hc/en-us/articles/5", "Hello")
+    guide.save(tmp_path / "data/articles")
+    publish(tmp_path / "data/articles", [{"id": 5, "sha256": guide.digest, "chunks": 1}])
     (tmp_path / ".env").write_text("TEST_SECRET=value")
     home = client.get("/")
     assert home.is_success and "OptiBot" in home.text

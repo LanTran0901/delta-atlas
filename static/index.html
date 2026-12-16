@@ -76,10 +76,26 @@
           <svg><use href="#panel" /></svg>
         </button>
         <strong>Support chat</strong>
-        <a href="mailto:support@optisigns.com"
-          ><svg><use href="#mail" /></svg>Contact support</a
+        <button id="mode" popovertarget="settings" aria-label="Search settings">
+          <span id="current">Search</span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+        <a href="mailto:support@optisigns.com" aria-label="Contact support"
+          ><svg><use href="#mail" /></svg><span>Contact support</span></a
         >
       </header>
+      <section popover id="settings" aria-label="Search settings">
+        <h2>Answer source</h2>
+        <label>
+          <input type="radio" name="source" id="gemini" checked />
+          <span><b>Gemini File Search</b><small id="model">Checking availability…</small></span>
+        </label>
+        <label>
+          <input type="radio" name="source" id="local" />
+          <span><b>Local guides</b><small>Find excerpts without using the API.</small></span>
+        </label>
+        <p id="summary" aria-live="polite"></p>
+      </section>
       <div id="scroller">
         <section id="welcome">
           <img class="mascot" src="/static/bot.svg" width="152" height="127" alt="" />
@@ -127,7 +143,7 @@
             <svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></svg>
           </button>
         </form>
-        <small>Powered by Gemini <span>·</span> Answers based on OptiSigns help articles</small>
+        <small id="hint">Answers based on OptiSigns help articles</small>
       </footer>
     </main>
   </body>
