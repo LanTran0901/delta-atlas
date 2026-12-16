@@ -7,7 +7,7 @@ import pytest
 
 import main
 from optibot.articles import YOUTUBE
-from optibot.store import api_key
+from optibot.store import Remote, api_key
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def job(monkeypatch, tmp_path):
         for i in [*range(30), YOUTUBE]
     }
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(main, "catalog", lambda _: rows)
+    monkeypatch.setattr(main, "catalog", lambda *_: rows)
     monkeypatch.setattr(main, "connect", lambda: nullcontext(None))
     monkeypatch.setattr(sys, "argv", ["main.py", "--limit", "30"])
     return tmp_path / "artifacts/last-run.json"
@@ -45,6 +45,24 @@ def test_sync_writes_status_and_totals(job, monkeypatch):
     report = json.loads(job.read_text())
     assert report["status"] == "ok" and report["files_embedded"] == 30
     assert fake.upload.call_count == 30
+
+
+def test_missing_sources_are_reported_and_only_pruned_when_enabled(job, monkeypatch):
+    store = Mock()
+    store.inventory.return_value = [
+        Remote(f"doc-{i}", i, "old", 1, "STATE_ACTIVE") for i in (101, 102)
+    ]
+    monkeypatch.setattr(main, "GeminiStore", lambda _: store)
+    check = Mock(return_value=[101])
+    monkeypatch.setattr(main, "confirmed_missing", check)
+    assert main.main() == 0
+    assert json.loads(job.read_text())["missing_ids"] == [101, 102]
+    check.assert_not_called()
+    store.remove.assert_not_called()
+    sys.argv.append("--prune-missing")
+    assert main.main() == 0
+    store.remove.assert_called_once_with("doc-101")
+    assert json.loads(job.read_text())["removed"] == 1
 
 
 def test_failed_sync_returns_nonzero_and_writes_report(job, monkeypatch, capsys):

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
 from dataclasses import asdict
@@ -14,7 +15,8 @@ from time import monotonic
 import httpx
 from google.genai.errors import APIError
 
-from optibot.articles import Article, catalog, select
+from optibot.articles import Article, catalog, confirmed_missing, select
+from optibot.library import publish
 from optibot.store import GeminiStore, chunks, connect
 from optibot.sync import Changes, group_by_article, sync_article
 
@@ -50,14 +52,18 @@ def run(args, summary: dict, totals: Changes):
     if args.limit < 30 or not 1 <= args.workers <= 8:
         raise ValueError("Use --limit >= 30 and 1 to 8 workers.")
     with ExitStack() as stack:
-        with httpx.Client(
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "Alphasphere/1.0 (daily support sync)",
-            },
-            timeout=httpx.Timeout(35, connect=10),
-        ) as http:
-            rows = catalog(http)
+        excluded = Counter()
+        http = stack.enter_context(
+            httpx.Client(
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": "Alphasphere/1.0 (daily support sync)",
+                },
+                timeout=httpx.Timeout(35, connect=10),
+            )
+        )
+        rows = catalog(http, excluded)
+        summary["excluded"] = dict(excluded)
         summary["discovered"] = len(rows)
         store = None
         grouped = {}
@@ -65,20 +71,46 @@ def run(args, summary: dict, totals: Changes):
             store = GeminiStore(stack.enter_context(connect()))
             grouped = group_by_article(store.inventory())
         articles = select(rows, args.limit, set(grouped))
-        summary.update(selected=len(articles), missing_from_source=len(set(grouped) - rows.keys()))
+        missing = set(grouped) - rows.keys()
+        summary.update(
+            selected=len(articles),
+            missing_from_source=len(missing),
+            missing_ids=sorted(missing),
+            removed=0,
+        )
         print(f"Found {len(rows)} articles. Selected {len(articles)}.", flush=True)
+        sizes = sorted(len(a.markdown.split()) for a in articles)
+        summary["article_words_p90"] = sizes[(9 * len(sizes) - 1) // 10]
+        summary["article_words_max"] = sizes[-1]
+        manifest = []
         for article in articles:
             status = article.save(args.output)
+            count = len(chunks(article))
+            manifest.append({"id": article.id, "sha256": article.digest, "chunks": count})
             if args.scrape_only:
                 setattr(totals, status, getattr(totals, status) + 1)
-                totals.chunks_total += len(chunks(article))
+                totals.chunks_total += count
+        publish(args.output, manifest)
         if store:
             sync_all(articles, store, grouped, totals, args.workers)
+            if args.prune_missing:
+                for article_id in confirmed_missing(http, missing):
+                    for doc in grouped[article_id]:
+                        store.remove(doc.name)
+                        totals.chunks_removed += 1
+                    summary["removed"] += 1
+                    print(f"{article_id} removed", flush=True)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scrape-only", action="store_true", help="Only export Markdown locally")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scrape-only", action="store_true", help="Only export Markdown locally")
+    mode.add_argument(
+        "--prune-missing",
+        action="store_true",
+        help="After sync, remove managed Gemini documents confirmed gone by Zendesk",
+    )
     parser.add_argument("--output", type=Path, default=Path("data/articles"))
     parser.add_argument("--report", type=Path, default=Path("artifacts/last-run.json"))
     parser.add_argument(
