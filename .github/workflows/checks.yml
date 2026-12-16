@@ -16,5 +16,6 @@ jobs:
       - run: uv sync --frozen
       - run: uv run --frozen ruff format --check
       - run: uv run --frozen ruff check
-      - run: uv run --frozen pytest -q --cov=optibot --cov=main --cov=web --cov-report=term-missing
+      - run: uv run --frozen pytest -q --cov=optibot --cov=main --cov=web --cov-report=term-missing --cov-fail-under=90
+      - run: docker compose config --quiet
       - run: docker build -t alphasphere:test .

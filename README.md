@@ -1,25 +1,24 @@
 # Alphasphere
 
-OptiBot answers questions with Gemini File Search. It uses the [specified system prompt](optibot/prompt.txt) and cites up to three articles from Gemini's grounding metadata. Without a verified source, it declines to answer.
+OptiBot uses Gemini File Search and the [specified prompt](optibot/prompt.txt). It cites up to three guides from grounding metadata and declines unsupported questions. Expand a source excerpt to inspect the retrieved text.
 
 ## Run locally
 
-Install [uv](https://docs.astral.sh/uv/), copy `.env.sample` to `.env` and set [GEMINI_API_KEY](https://aistudio.google.com/apikey). The first sync creates `alphasphere-en` and uses API quota. To pin an existing store, set `GEMINI_FILE_SEARCH_STORE_NAME=fileSearchStores/<id>` for both web and sync.
+Install [uv](https://docs.astral.sh/uv/), copy `.env.sample` to `.env` and set [GEMINI_API_KEY](https://aistudio.google.com/apikey). Sync creates `alphasphere-en` or uses `GEMINI_FILE_SEARCH_STORE_NAME=fileSearchStores/<id>` if set.
 
 ```sh
 uv sync --frozen
 uv run python main.py
-uv run python ask.py "How do I add a YouTube video?"
+uv run python ask.py --verbose "How do I add a YouTube video?"
 uv run uvicorn web:app --host 127.0.0.1 --port 8765
 ```
 
-Keep [the chat](http://127.0.0.1:8765) local. It has no login. Without a key, use `main.py --scrape-only` above. **Local guides** searches Markdown with SQLite FTS5 and displays sourced excerpts when Gemini is unavailable. Try `uv run python ask.py --local` or run offline tests with `uv run pytest -q`.
+Keep [chat](http://127.0.0.1:8765) local. Without a key run `uv run python main.py --scrape-only` and select **Local guides** for SQLite search. Run `uv run pytest -q` offline or `uv run pytest -q tests/live_smoke.py` for three live Gemini checks using API quota.
 
 ## How the sync works
 
-- Page through public English Zendesk articles. Export 40 core and recent guides to `data/articles/<id>.md` initially. The local library verifies file hashes against `index.json`.
-- Pack paragraphs into Markdown chunks of up to 440 words. Repeat the title and URL so each chunk stands alone. Upload each separately with a 500-token whitespace limit and zero overlap. Count active uploads.
-- Compare SHA-256 against Gemini metadata. Resume partial uploads and retire old versions after replacement. Missing IDs are reported. Optional `--prune-missing` removes managed documents only after individual 404/410 checks, aborting above five candidates.
+- Export 40 core and recent public Zendesk guides to `data/articles/<id>.md`. Each Markdown chunk repeats the title and URL. Keep headings with content, repeat table headers and close code fences within 440 words. Gemini uses a 500-token whitespace limit without overlap.
+- Preview via `uv run python main.py --dry-run`. Sync compares SHA-256 hashes, activates replacements before retiring stale parts, then verifies the inventory before publishing locally. Optional `--prune-missing` requires individual 404/410 checks and stops above five candidates.
 
 ## Daily job and evidence
 
@@ -28,8 +27,8 @@ docker compose run --rm --build sync
 docker compose up --build web
 ```
 
-The sync exits after one run. Compose shares its library with the [web container](http://127.0.0.1:8766). On GitHub set the Actions secret `GEMINI_API_KEY` and optional store variable. The [workflow](.github/workflows/daily.yml) runs at 19:17 UTC daily and retains JSON reports for 30 days.
+Sync exits after one run and shares its library with [web](http://127.0.0.1:8766). Configure the GitHub Actions secret `GEMINI_API_KEY`. The [workflow](.github/workflows/daily.yml) runs daily at 19:17 UTC, supports manual previews and retains logs for 30 days.
 
-[Initial sync](docs/initial.json) reused one test chunk and uploaded 158. The [Docker rerun](docs/last-run.json) skipped all 40 articles. Both runs and the [live Gemini answer](docs/youtube.png) were captured locally.
+After the [initial sync](docs/initial.json), the [new chunk layout](docs/reindex.json) kept 78 chunks and uploaded 82. The [Docker rerun](docs/last-run.json) verified all 160 with zero uploads. The [live Gemini answer](docs/youtube.png) was captured in the local app.
 
 <a href="docs/youtube.png"><img src="docs/youtube.png" alt="OptiBot answers the YouTube question with a verified source" width="420"></a>

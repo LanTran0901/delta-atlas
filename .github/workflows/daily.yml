@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '17 19 * * *' # 02:17 in Vietnam
   workflow_dispatch:
+    inputs:
+      preview:
+        description: "Preview changes without modifying Gemini or publishing Markdown"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,7 +27,9 @@ jobs:
       - name: Build the one-shot job
         run: docker build -t alphasphere:job .
       - name: Sync changed documents
+        shell: bash
         env:
+          PREVIEW: ${{ inputs.preview }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
           GEMINI_FILE_SEARCH_STORE_NAME: ${{ vars.GEMINI_FILE_SEARCH_STORE_NAME }}
@@ -30,20 +37,25 @@ jobs:
         run: |
           test -n "$GEMINI_API_KEY" || { echo "::error::Missing GEMINI_API_KEY secret"; exit 1; }
           mkdir -p artifacts data
+          args=()
+          if [[ "$PREVIEW" == "true" ]]; then args+=(--dry-run); fi
           docker run --rm --user "$(id -u):$(id -g)" \
             -e GEMINI_API_KEY -e STORE_DISPLAY_NAME -e GEMINI_FILE_SEARCH_STORE_NAME -e ARTICLE_LIMIT \
-            -v "$PWD/artifacts:/app/artifacts" -v "$PWD/data:/app/data" alphasphere:job
+            -v "$PWD/artifacts:/app/artifacts" -v "$PWD/data:/app/data" \
+            alphasphere:job "${args[@]}" --report artifacts/last-run.json | tee artifacts/sync.log
       - name: Attach run summary
         if: always()
         run: |
           if test -f artifacts/last-run.json; then
             echo '### Sync report' >> "$GITHUB_STEP_SUMMARY"
-            jq -r 'to_entries[] | "- **\(.key)**  \(.value)"' artifacts/last-run.json >> "$GITHUB_STEP_SUMMARY"
+            jq -r 'del(.changes) | to_entries[] | "- **\(.key)**  \(.value)"' artifacts/last-run.json >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: sync-${{ github.run_id }}
-          path: artifacts/last-run.json
+          path: |
+            artifacts/last-run.json
+            artifacts/sync.log
           retention-days: 30
           if-no-files-found: warn
