@@ -4,7 +4,7 @@ OptiBot answers questions with Gemini File Search. It uses the [specified system
 
 ## Run locally
 
-Install [uv](https://docs.astral.sh/uv/), copy `.env.sample` to `.env` and set [GEMINI_API_KEY](https://aistudio.google.com/apikey). The first sync creates the `alphasphere-en` store and consumes API quota.
+Install [uv](https://docs.astral.sh/uv/), copy `.env.sample` to `.env` and set [GEMINI_API_KEY](https://aistudio.google.com/apikey). The first sync creates `alphasphere-en` and uses API quota. To pin an existing store, set `GEMINI_FILE_SEARCH_STORE_NAME=fileSearchStores/<id>` for both web and sync.
 
 ```sh
 uv sync --frozen
@@ -13,22 +13,22 @@ uv run python ask.py "How do I add a YouTube video?"
 uv run uvicorn web:app --host 127.0.0.1 --port 8765
 ```
 
-Keep [the chat](http://127.0.0.1:8765) local. It has no login. Use `uv run python main.py --scrape-only` without a key or `uv run pytest -q` for offline tests.
+Keep [the chat](http://127.0.0.1:8765) local. It has no login. Without a key, use `main.py --scrape-only` above. **Local guides** searches Markdown with SQLite FTS5 and displays sourced excerpts when Gemini is unavailable. Try `uv run python ask.py --local` or run offline tests with `uv run pytest -q`.
 
 ## How the sync works
 
-- Page through English Zendesk articles. Save 40 core and recent guides to `data/articles/<id>.md` initially. Keep checking previously indexed IDs.
+- Page through public English Zendesk articles. Export 40 core and recent guides to `data/articles/<id>.md` initially. The local library verifies file hashes against `index.json`.
 - Pack paragraphs into Markdown chunks of up to 440 words. Repeat the title and URL so each chunk stands alone. Upload each separately with a 500-token whitespace limit and zero overlap. Count active uploads.
-- Compare Markdown SHA-256 hashes against Gemini metadata. Resume missing chunks and remove previous versions after successful replacement. Flag missing articles for review.
+- Compare SHA-256 against Gemini metadata. Resume partial uploads and retire old versions after replacement. Missing IDs are reported. Optional `--prune-missing` removes managed documents only after individual 404/410 checks, aborting above five candidates.
 
 ## Daily job and evidence
 
 ```sh
-docker build -t alphasphere .
-docker run --rm --env-file .env alphasphere
+docker compose run --rm --build sync
+docker compose up --build web
 ```
 
-The container runs once. After pushing to GitHub, set the Actions secret `GEMINI_API_KEY`. The [workflow](.github/workflows/daily.yml) runs daily at 19:17 UTC or manually and retains JSON reports for 30 days.
+The sync exits after one run. Compose shares its library with the [web container](http://127.0.0.1:8766). On GitHub set the Actions secret `GEMINI_API_KEY` and optional store variable. The [workflow](.github/workflows/daily.yml) runs at 19:17 UTC daily and retains JSON reports for 30 days.
 
 [Initial sync](docs/initial.json) reused one test chunk and uploaded 158. The [Docker rerun](docs/last-run.json) skipped all 40 articles. Both runs and the [live Gemini answer](docs/youtube.png) were captured locally.
 

@@ -8,6 +8,7 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin syncbot && \
     mkdir data artifacts && chown syncbot:syncbot data artifacts
 COPY optibot ./optibot
-COPY main.py ask.py ./
+COPY main.py ask.py web.py ./
+COPY static ./static
 USER syncbot
 ENTRYPOINT ["python", "main.py"]

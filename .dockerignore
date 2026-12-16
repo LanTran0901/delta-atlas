@@ -4,6 +4,9 @@
 !optibot/prompt.txt
 !main.py
 !ask.py
+!web.py
+!static/
+!static/**
 !uv.lock
 !pyproject.toml
 optibot/__pycache__/

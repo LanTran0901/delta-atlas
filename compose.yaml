@@ -1,0 +1,38 @@
+x-app: &app
+  build: .
+  image: alphasphere:local
+  environment:
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    API_KEY: ${API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-}
+    GEMINI_FILE_SEARCH_STORE_NAME: ${GEMINI_FILE_SEARCH_STORE_NAME:-}
+    STORE_DISPLAY_NAME: ${STORE_DISPLAY_NAME:-}
+
+services:
+  sync:
+    <<: *app
+    profiles: [job]
+    volumes:
+      - guides:/app/data
+      - reports:/app/artifacts
+    command: ["--limit", "${ARTICLE_LIMIT:-40}"]
+
+  web:
+    <<: *app
+    entrypoint: ["python", "-m", "uvicorn", "web:app", "--host", "0.0.0.0", "--port", "8765"]
+    ports:
+      - "127.0.0.1:${CHAT_PORT:-8766}:8765"
+    volumes:
+      - guides:/app/data:ro
+    read_only: true
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/api/status', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  guides:
+  reports:

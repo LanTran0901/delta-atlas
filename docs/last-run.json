@@ -1,10 +1,15 @@
 {
-  "started_at": "2026-12-16T15:15:52+00:00",
+  "started_at": "2026-12-16T15:34:24+00:00",
   "mode": "sync",
   "status": "ok",
+  "excluded": {},
   "discovered": 399,
   "selected": 40,
   "missing_from_source": 0,
+  "missing_ids": [],
+  "removed": 0,
+  "article_words_p90": 2317,
+  "article_words_max": 4956,
   "added": 0,
   "updated": 0,
   "skipped": 40,
@@ -12,5 +17,5 @@
   "chunks_embedded": 0,
   "chunks_removed": 0,
   "chunks_total": 159,
-  "duration_seconds": 12.74
+  "duration_seconds": 13.41
 }
