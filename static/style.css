@@ -184,7 +184,9 @@ nav {
   overflow: auto;
   flex: 1;
   margin: 0 -10px;
-  padding: 2px 3px 12px;
+  padding: 2px 3px 24px;
+  scroll-padding-bottom: 24px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
   scrollbar-width: thin;
   scrollbar-color: #ccdbde transparent;
 }

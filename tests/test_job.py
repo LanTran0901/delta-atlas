@@ -47,10 +47,13 @@ def test_sync_writes_status_and_totals(job, monkeypatch):
     assert fake.upload.call_count == 30
 
 
-def test_failed_sync_returns_nonzero_and_writes_report(job, monkeypatch):
-    monkeypatch.setattr(main, "catalog", Mock(side_effect=TimeoutError("timeout")))
+def test_failed_sync_returns_nonzero_and_writes_report(job, monkeypatch, capsys):
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    monkeypatch.setattr(main, "catalog", Mock(side_effect=TimeoutError("timeout not-a-real-key")))
     assert main.main() == 1
     assert json.loads(job.read_text())["status"] == "failed"
+    out = capsys.readouterr()
+    assert "not-a-real-key" not in job.read_text() + out.out + out.err
 
 
 def test_key_selection(monkeypatch):

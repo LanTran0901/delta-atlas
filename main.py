@@ -105,8 +105,11 @@ def main() -> int:
             reason += f" HTTP {exc.code} {exc.status}"
         elif isinstance(exc, httpx.HTTPStatusError):
             reason += f" HTTP {exc.response.status_code}"
-        elif isinstance(exc, (ValueError, RuntimeError, TimeoutError)):
+        elif type(exc) in (ValueError, RuntimeError, TimeoutError):
             reason += f" {exc}"
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "API_KEY"):
+            if key := os.getenv(name):
+                reason = reason.replace(key, "[redacted]")
         print(f"Sync failed: {reason}", file=sys.stderr)
         summary.update(status="failed", error=reason)
     summary.update(asdict(totals), duration_seconds=round(monotonic() - start, 2))

@@ -70,15 +70,11 @@ def verified_reply(response: types.GenerateContentResponse) -> Reply:
     text = re.sub(r"(?im)^[ \t>*#-]*(?:\d+\.\s*)?Article URL[ *]*:.*$", "", response.text)
     text = re.sub(r"\[([^]\n]+)\]\(https?://[^)\n]*\)", r"\1", text)
     text = re.sub(r"https?://\S+", "", text)
-    bullets = 0
-    lines = []
-    for line in text.strip().splitlines():
-        if re.match(r"^\s*(?:[*•+-]|\d+[.)])\s+", line):
-            bullets += 1
-        if bullets > 5:
-            lines.append("See the linked guide for the remaining steps.")
-            break
-        lines.append(line.rstrip())
+    lines = [line.rstrip() for line in text.strip().splitlines()]
+    bullets = [i for i, line in enumerate(lines) if re.match(r"^\s*(?:[*•+-]|\d+[.)])\s+", line)]
+    if len(bullets) > 5:
+        lines = lines[: bullets[4] + 1]
+        lines.append("See the linked guide for the remaining steps.")
     text = "\n".join(lines).strip()
     return Reply(text, sources) if text else Reply(NO_ANSWER, [])
 
