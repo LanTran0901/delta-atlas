@@ -1,10 +1,10 @@
 # Delta Atlas
 
-OptiBot uses Gemini File Search and the [specified prompt](optibot/prompt.txt). It cites up to three guides from grounding metadata and declines unsupported questions. Expand a source excerpt to inspect the retrieved text.
+OptiBot answers questions using Gemini File Search and the [specified prompt](optibot/prompt.txt). It cites up to three guides from grounding metadata and declines unsupported questions. Expand a citation to inspect the passage Gemini retrieved.
 
 ## Run locally
 
-Install [uv](https://docs.astral.sh/uv/), copy `.env.sample` to `.env` and set [GEMINI_API_KEY](https://aistudio.google.com/apikey). Sync creates `alphasphere-en` or uses `GEMINI_FILE_SEARCH_STORE_NAME=fileSearchStores/<id>` if set.
+Install [uv](https://docs.astral.sh/uv/), copy `.env.sample` to `.env` and set [GEMINI_API_KEY](https://aistudio.google.com/apikey). The sync reuses or creates the `alphasphere-en` store. Set `GEMINI_FILE_SEARCH_STORE_NAME=fileSearchStores/<id>` to pin an existing store.
 
 ```sh
 uv sync --frozen
@@ -27,8 +27,10 @@ docker compose run --rm --build sync
 docker compose up --build web
 ```
 
-Sync exits after one run and shares its library with [web](http://127.0.0.1:8766). Configure the GitHub Actions secret `GEMINI_API_KEY`. The [workflow](.github/workflows/daily.yml) runs daily at 19:17 UTC, supports manual previews and retains logs for 30 days.
+The container exits after one sync and shares its library with [web](http://127.0.0.1:8766). The [workflow](.github/workflows/daily.yml) runs at 19:17 UTC daily using the `GEMINI_API_KEY` secret. It supports manual previews and retains artifacts for 30 days.
 
-After the [initial sync](docs/initial.json), the [new chunk layout](docs/reindex.json) kept 78 chunks and uploaded 82. The [Docker rerun](docs/last-run.json) verified all 160 with zero uploads. The [live Gemini answer](docs/youtube.png) was captured in the local app.
+The [initial sync](docs/initial.json) indexed 40 guides. A [chunking change](docs/reindex.json) reused 78 chunks and uploaded 82. [GitHub Actions run #2](https://github.com/LanTran0901/delta-atlas/actions/runs/49983430486) verified all 160 and skipped 40 unchanged guides. See the [job log](https://github.com/LanTran0901/delta-atlas/actions/runs/49983430486/job/154069749711#step:4:73), [saved report](docs/github-run.json) and [run history](https://github.com/LanTran0901/delta-atlas/actions/workflows/daily.yml).
 
-<a href="docs/youtube.png"><img src="docs/youtube.png" alt="OptiBot answers the YouTube question with a verified source" width="420"></a>
+| [Gemini answer](images/demo-youtube.png) · [Pairing example](images/demo-pair-screen.png) | [Sync summary](images/actions-summary.jpg) · [Detailed log](images/actions-log.jpg) |
+| --- | --- |
+| ![How to add a YouTube video, with the cited excerpt](images/demo-youtube.png) | ![GitHub Actions verified 160 chunks and skipped 40 guides](images/actions-summary.jpg) |
