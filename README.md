@@ -31,6 +31,8 @@ The container exits after one sync and shares its library with [web](http://127.
 
 The [initial sync](docs/initial.json) indexed 40 guides. A [chunking change](docs/reindex.json) reused 78 chunks and uploaded 82. [GitHub Actions run #2](https://github.com/LanTran0901/delta-atlas/actions/runs/49983430486) verified all 160 and skipped 40 unchanged guides. See the [job log](https://github.com/LanTran0901/delta-atlas/actions/runs/49983430486/job/154069749711#step:4:73), [saved report](docs/github-run.json) and [run history](https://github.com/LanTran0901/delta-atlas/actions/workflows/daily.yml).
 
-| [Gemini answer](images/demo-youtube.png) · [Pairing example](images/demo-pair-screen.png) | [Sync summary](images/actions-summary.jpg) · [Detailed log](images/actions-log.jpg) |
+For the [AI Studio check](images/ai-studio-youtube.jpg), Python [indexed a separate store](docs/studio-run.json) and queried it through the Gemini Interactions API. Six excerpts and their source URL were entered in the Playground function response field. The [web app](images/demo-youtube.png) retrieves sources automatically.
+
+| [AI Studio](images/ai-studio-youtube.jpg) · [Pairing example](images/demo-pair-screen.png) | [Sync summary](images/actions-summary.jpg) · [Detailed log](images/actions-log.jpg) |
 | --- | --- |
-| ![How to add a YouTube video, with the cited excerpt](images/demo-youtube.png) | ![GitHub Actions verified 160 chunks and skipped 40 guides](images/actions-summary.jpg) |
+| ![AI Studio answers the YouTube question and cites the original guide](images/ai-studio-youtube.jpg) | ![GitHub Actions verified 160 chunks and skipped 40 guides](images/actions-summary.jpg) |
