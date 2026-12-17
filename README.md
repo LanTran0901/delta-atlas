@@ -1,4 +1,4 @@
-# Alphasphere
+# Delta Atlas
 
 OptiBot uses Gemini File Search and the [specified prompt](optibot/prompt.txt). It cites up to three guides from grounding metadata and declines unsupported questions. Expand a source excerpt to inspect the retrieved text.
 

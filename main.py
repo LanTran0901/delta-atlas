@@ -58,7 +58,7 @@ def run(args, summary: dict, totals: Changes):
             httpx.Client(
                 headers={
                     "Accept": "application/json",
-                    "User-Agent": "Alphasphere/1.0 (daily support sync)",
+                    "User-Agent": "DeltaAtlas/1.0 (daily support sync)",
                 },
                 timeout=httpx.Timeout(35, connect=10),
             )
